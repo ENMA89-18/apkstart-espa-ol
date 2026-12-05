@@ -1,0 +1,75 @@
+appId: com.apkstart.win
+productName: ApkStart
+copyright: Copyright © 2026 ApkStart
+
+directories:
+  output: dist/release
+  buildResources: build
+
+# Solo se incluyen los archivos necesarios para ejecutar; la carpeta de código fuente entra entera en el paquete (sin asar: el agente de ventanas necesita la ruta real de los .ps1)
+asar: false
+files:
+  - src/**/*
+  - package.json
+  - LICENSE
+  - "!**/*.map"
+  - "!**/node_modules/**"
+  # Para descomprimir en ejecución la imagen .xz (NAPI precompilado, sin problemas de ABI)
+  - "node_modules/@napi-rs/lzma/**"
+  - "node_modules/@napi-rs/lzma-win32-x64-msvc/**"
+  - "!node_modules/@napi-rs/lzma/*.md"
+  - "!node_modules/@napi-rs/lzma/*.ts"
+  - "!node_modules/@napi-rs/lzma/browser-entry.*"
+
+# Solo se conservan los idiomas de interfaz indicados (los locales de Electron bajan de 41 MB a unos pocos MB)
+# Se añadieron es y es-419 (español) para que los menús y diálogos de Chromium salgan en español
+electronLanguages:
+  - es
+  - es-419
+  - zh-CN
+  - zh-TW
+  - en-US
+
+# Entorno completo (emulator + platform-tools + imagen del sistema), generado por build/prepare-runtime.js.
+# Una vez incluido en el paquete, el primer inicio ya no necesita descargar nada.
+extraResources:
+  - from: build/runtime
+    to: runtime
+    filter:
+      - "**/*"
+      - "!.prepared"
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: src/ui/assets/appicon.ico
+  # Se instala en la carpeta del usuario actual: no escribe en la unidad del sistema ni exige permisos de administrador
+  requestedExecutionLevel: asInvoker
+
+nsis:
+  # Ya no es «instalar en un clic en la carpeta predeterminada de C»: ahora es un asistente estándar que permite elegir la ubicación
+  # (instalar en una unidad que no sea la del sistema alivia la presión sobre C; la carpeta de datos del entorno se indica aparte en Ajustes).
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  displayLanguageSelector: false
+  # always: recrea el acceso directo aunque ya exista un .lnk con el mismo nombre en el escritorio.
+  # El valor predeterminado (true) solo lo crea cuando «no existe»; en algunos equipos (bloqueo por antivirus,
+  # escritorio redirigido por OneDrive, restos de versiones antiguas con accesos rotos que apuntan a carpetas borradas)
+  # se acaba sin icono o con un icono que sigue apuntando al exe antiguo. always garantiza que tras cada instalación apunte a la carpeta actual.
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  artifactName: ApkStart-${version}-Setup.exe
+  # Antes de desinstalar se terminan los procesos del entorno que sigan en ejecución, para evitar que archivos bloqueados impidan borrarlos
+  # (cuando herramientas como Huorong no logran borrarlos, casi siempre es porque los procesos qemu/adb siguen residentes).
+  include: build/installer.nsh
+  # El propio instalador ya incluye el entorno completo (emulator + imagen del sistema .gz); en el primer inicio tras instalar
+  # la imagen se expande automáticamente en la carpeta del usuario y después ya no se descarga nada.
+
+# Nivel de compresión: normal (zlib). La imagen ya está comprimida en xz/gz, así que NSIS solo comprime las dll de Electron;
+# la diferencia de tamaño entre normal y maximum es mínima, pero maximum (LZMA) hace que generar el instalador tarde más de diez minutos extra.
+# Nota: cuando CI ejecuta npx con PowerShell, un -c.compression=xxx en línea se parte en argumentos y se toma como ruta de un archivo de configuración,
+# por eso el nivel de compresión se fija aquí y no se sobrescribe en línea con -c en el workflow.
+compression: normal

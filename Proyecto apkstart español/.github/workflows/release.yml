@@ -1,0 +1,211 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Construir la versión portátil y publicarla
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias (incluye el entorno de Electron)
+        run: npm ci
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Empaquetar la versión portátil
+        run: npm run pack
+
+      # Se usa 7-Zip y no Compress-Archive: con la misma carpeta, el deflate de .NET da 105 MB,
+      # y 7-Zip -mx=9 solo 99,6 MB — esos 5 MB de diferencia deciden si en Gitee se publica «un
+      # zip que se descomprime directamente» o «dos part que hay que unir a mano». build/zip.js incluye además una compuerta de tamaño: si supera
+      # 100 MiB hace fallar el job, para evitar que más adelante se vuelva en silencio a los paquetes fragmentados.
+      - name: Comprimir el producto (7-Zip, compuerta de tamaño 100 MiB)
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
+          node build/zip.js dist/ApkStart-win64-portable "ApkStart-$tag-win64-portable.zip" --limit-mb 100
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "ApkStart-$tag-win64-portable.zip" | Select-Object Name, Length
+
+      # Crea la Release y sube la versión portátil ligera (el shell es mínimo, y el entorno se descarga bajo demanda en el primer inicio)
+      - name: Crear la Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
+          $zip = "ApkStart-$tag-win64-portable.zip"
+          # Idempotente: si la release ya existe (por repetir la ejecución / volver a empujar el tag) se omite create y solo se suben los recursos
+          $existing = gh release view $tag --json tagName -q .tagName 2>$null
+          # Si hay notas de versión escritas a mano se usan (.github/release-notes-<tag>.md), mucho más útiles que el «Full Changelog»
+          # de --generate-notes; solo si no las hay se recurre a la generación automática.
+          $notes = ".github/release-notes-$tag.md"
+          if (-not $existing) {
+            if (Test-Path $notes) {
+              gh release create $tag --title "ApkStart $tag" --notes-file $notes
+            } else {
+              gh release create $tag --title "ApkStart $tag" --generate-notes
+            }
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            gh release upload $tag $zip --clobber
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { Start-Sleep -Seconds 15 }
+          }
+          if (-not $ok) { Write-Error "Falló la subida: $zip"; exit 1 }
+          gh release view $tag --json assets --jq '.assets[].name'
+
+      # Sincronización con Gitee: la conexión directa a GitHub desde China es de solo unas decenas de KB/s, y Gitee suele dar varios MB/s.
+      # El paquete portátil comprimido pesa unos 99,6 MB, dentro del límite de un archivo de Gitee (100 MB), y se sube un paquete completo
+      # que el usuario descomprime con un clic; solo cuando se supera el límite publish-gitee.js vuelve a los fragmentos .part1/.part2.
+      # El Setup (1,4 GB) y el paquete completo del entorno (1,4 GB) superan el límite con mucho y solo se quedan en GitHub —
+      # la aplicación toma como unión «qué fuente tiene el recurso», y eso no afecta a la actualización.
+      # La sincronización con Gitee, si «falta el token / no hay red», solo avisa y no bloquea: si no, todo el job build se pondría en rojo,
+      # el job full de abajo con needs: build se omitiría entero, y ni siquiera se podrían publicar el Setup y el paquete completo del entorno de la propia GitHub.
+      # Cuando falta el token este paso sigue marcándose en rojo en el registro (continue-on-error significa «visible pero no fatal»), no es silencioso.
+      - name: Sincronizar la versión portátil con Gitee
+        continue-on-error: true
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        shell: pwsh
+        run: |
+          # Antes aquí era «si no hay token se omite en silencio, y este paso sigue apareciendo como correcto» —
+          # así fue como la v0.3.4 se quedó sin una versión en Gitee sin que nadie lo notara, y solo se descubrió después.
+          # Ahora, si falta el token, este paso falla directamente: mejor ponerse en rojo una vez que volver a quedar en silencio.
+          if (-not $env:GITEE_TOKEN) {
+            Write-Error "Falta GITEE_TOKEN: esta versión no tendrá paquete de instalación en Gitee. Añade GITEE_TOKEN en Settings → Secrets and variables → Actions (basta con marcar permisos de releases, aparte de projects + pull_requests)."
+            exit 1
+          }
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
+          # Las notas de publicación son las mismas que en GitHub; no hay que dejar que en Gitee quede solo una frase «paquete de la versión portátil»
+          $notes = ".github/release-notes-$tag.md"
+          if (Test-Path $notes) {
+            node tools/publish-gitee.js $tag --zip "ApkStart-$tag-win64-portable.zip" --notes $notes
+          } else {
+            node tools/publish-gitee.js $tag --zip "ApkStart-$tag-win64-portable.zip"
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  full:
+    name: Construir la versión completa (entorno integrado, listo para usar sin conexión)
+    runs-on: windows-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+
+      # Ensambla el entorno desde la fuente oficial de Google (emulator + platform-tools + aehd + imagen Play x86_64).
+      # Se produce en engine/, con la misma estructura de carpetas que en el desarrollo local.
+      - name: Ensamblar el entorno
+        run: node build/fetch-runtime.js engine
+
+      # prepare-runtime comprime system.img/vendor.img en xz(LZMA2).
+      # El runner de CI solo tiene 2 núcleos: XZ_PRESET=6 baja el tiempo de compresión de ~2 h a ~40 min (tamaño +3 %).
+      # XZ_TIMEOUT_MS es el perro guardián: al agotarse el tiempo mata el proceso y recurre a gzip como respaldo,
+      # para no repetir jamás «stdin sin EOF → 0 bytes de salida → colgado 3 horas».
+      - name: Preparar el entorno (compresión xz, nivel reducido en CI para acelerar)
+        run: node build/prepare-runtime.js --force
+        env:
+          XZ_PRESET: '6'
+          XZ_TIMEOUT_MS: '3600000'
+
+      # Incluye la biblioteca de ejecución de Microsoft VC++ 2015-2022 x64: el emulador de Android (Qt6) y qemu dependen de ella,
+      # y si falta, en «otros equipos» directamente no arrancan (0xc0000135 / falta MSVCP140).
+      # Se coloca en build/runtime y se empaqueta en el instalador junto con extraResources; también se puede instalar con un clic sin conexión.
+      - name: Descargar la biblioteca VC++ (integrada para uso sin conexión)
+        shell: pwsh
+        run: |
+          $dir = "build\runtime"
+          if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+          $out = "$dir\vc_redist.x64.exe"
+          Write-Output "Descargando la biblioteca VC++ 2015-2022 x64…"
+          curl.exe -L -o $out "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+          if (-not (Test-Path $out) -or (Get-Item $out).Length -lt 1MB) { Write-Error "falló la descarga de vc_redist" }
+          Get-Item $out | Select-Object Name, Length
+
+      # Si no se pone un git tag, electron-builder no publica de forma implícita; aunque se ponga, como este job no tiene
+      # GH_TOKEN dará "GitHub Personal Access Token is not set" y saldrá con 1 (la causa raíz de que la versión completa fallara siempre).
+      # Aquí se indica expresamente --publish never, y el instalador lo sube el paso posterior «Subir la versión completa a la Release» con gh release upload.
+      - name: Construir el instalador de la versión completa
+        run: npx electron-builder --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Subir la versión completa a la Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
+          $setup = Get-ChildItem dist/release/*Setup.exe | Select-Object -First 1
+          if (-not $setup) { Write-Error "No se encontró Setup.exe"; exit 1 }
+          Write-Output ("Subiendo {0} ({1:N0} MB)" -f $setup.Name, ($setup.Length / 1MB))
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            gh release upload $tag $setup.FullName --clobber
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { Start-Sleep -Seconds 20 }
+          }
+          if (-not $ok) { Write-Error "Falló la subida: $($setup.Name)"; exit 1 }
+          gh release view $tag --json assets --jq '.assets[] | "\(.name) \(.size)"'
+
+      # La versión ligera (sin entorno) ya no va a dl.google.com a descargar uno por uno emulator / imagen del sistema,
+      # sino que descarga directamente este paquete completo — la fuente de descarga es la misma Release de GitHub de este proyecto que la de «Actualización del programa»,
+      # y la estabilidad de la red en China y la resolución de problemas están en un solo sitio.
+      # El contenido ya son imágenes comprimidas en .xz, así que aquí se usa bsdtar para empaquetarlo directamente en zip (sin segunda compresión, ahorrando decenas de minutos).
+      - name: Empaquetar el paquete completo del entorno (fuente de descarga de la versión ligera)
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
+          $zip = "ApkStart-runtime-$tag.zip"
+          if (-not (Test-Path "build\runtime\emulator\emulator.exe")) { Write-Error "build\runtime está incompleto"; exit 1 }
+          tar.exe -a -cf $zip -C "build\runtime" .
+          if ($LASTEXITCODE -ne 0) { Write-Error "falló el empaquetado del entorno"; exit 1 }
+          Get-Item $zip | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+
+      - name: Subir el paquete completo del entorno a la Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
+          $zip = "ApkStart-runtime-$tag.zip"
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            gh release upload $tag $zip --clobber
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { Start-Sleep -Seconds 20 }
+          }
+          if (-not $ok) { Write-Error "Falló la subida: $zip"; exit 1 }
+          gh release view $tag --json assets --jq '.assets[] | "\(.name) \(.size)"'

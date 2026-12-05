@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+<title>ApkStart</title>
+<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="theme.css" />
+</head>
+<body>
+
+<!-- Marca: debe reconocerse también en tamaño pequeño, por eso es vectorial y no un mapa de bits de 1024 reducido a 22px -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2ee6a6"/>
+      <stop offset="55%" stop-color="#12b886"/>
+      <stop offset="100%" stop-color="#0a6f47"/>
+    </linearGradient>
+  </defs>
+  <symbol id="brandMark" viewBox="0 0 48 48">
+    <rect x="1.5" y="1.5" width="45" height="45" rx="13.5" fill="url(#brandGrad)"/>
+    <rect x="1.5" y="1.5" width="45" height="45" rx="13.5" fill="none" stroke="rgba(255,255,255,.34)" stroke-width="1.4"/>
+    <path d="M18.5 14.5 35 24 18.5 33.5z" fill="#fff"/>
+  </symbol>
+</svg>
+
+<header class="titlebar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="22" height="22"><use href="#brandMark"/></svg>
+    </div>
+    <span class="brand-name">ApkStart</span>
+    <span class="brand-tag" id="engineTag">Entorno no conectado</span>
+  </div>
+  <div class="titlebar-spacer"></div>
+  <div class="titlebar-actions">
+    <button class="icon-btn" id="btnSettings" title="Ajustes">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.09A1.7 1.7 0 0 0 10 3.05V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="toolbar">
+    <div class="search">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="text" placeholder="Buscar aplicaciones instaladas" autocomplete="off" />
+    </div>
+    <div class="toolbar-right">
+      <button class="btn primary" id="btnInstall">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v10"/><path d="m7 12 5 5 5-5"/><path d="M5 20h14"/></svg>
+        Instalar APK
+      </button>
+    </div>
+  </section>
+
+  <section class="content" id="content">
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty">
+      <div class="empty-art">
+        <svg viewBox="0 0 160 120" width="220">
+          <rect x="18" y="16" width="124" height="50" rx="10" fill="#eef1f4" stroke="#dde2e8"/>
+          <rect x="34" y="34" width="30" height="14" rx="4" fill="#cfd8e3"/>
+          <rect x="72" y="34" width="52" height="6" rx="3" fill="#dde5ee"/>
+          <rect x="72" y="44" width="36" height="6" rx="3" fill="#e6ecf3"/>
+          <path d="M80 76v22m0 0-9-9m9 9 9-9" stroke="#9fb0c2" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <rect x="40" y="100" width="80" height="8" rx="4" fill="#eef1f4"/>
+        </svg>
+      </div>
+      <h2>Arrastra un APK aquí para instalarlo</h2>
+      <p>Al terminar la instalación se crea un icono en el escritorio; haz doble clic para abrirlo en una ventana independiente, como cualquier programa de Windows.<br/>Si la asociación de archivos .apk está activada, al hacer doble clic en un APK desde el Explorador también se instalará en ApkStart.</p>
+      <button class="btn primary lg" id="btnInstall2">Elegir archivo APK</button>
+      <p class="hint" id="emptyHint"></p>
+    </div>
+  </section>
+
+  <footer class="statusbar">
+    <div class="status-left">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Comprobando el entorno de ejecución…</span>
+      <button class="status-chip" id="envChip" hidden></button>
+    </div>
+    <div class="status-right">
+      <span class="status-item" id="statusDevice"></span>
+      <span class="sep"></span>
+      <span class="status-item" id="statusStats"></span>
+      <span class="sep"></span>
+      <a class="status-item powered-link" href="https://github.com/RoutineMiku/apkstart" target="_blank" rel="noopener">Powered by RoutineMiku</a>
+    </div>
+  </footer>
+</main>
+
+<!-- Tarjeta de bienvenida: sustituye a los avisos sueltos que había al iniciar -->
+<div class="modal-mask welcome-mask" id="welcomeMask" hidden>
+  <div class="welcome" role="dialog" aria-modal="true" aria-labelledby="welcomeHi">
+    <div class="welcome-hero">
+      <div class="welcome-halo"></div>
+      <div class="welcome-badge"><svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><use href="#brandMark"/></svg></div>
+      <div class="welcome-hi" id="welcomeHi">Hola</div>
+      <div class="welcome-sub" id="welcomeSub">ApkStart está listo</div>
+    </div>
+    <div class="welcome-body">
+      <div class="welcome-stats" id="welcomeStats"></div>
+      <div class="welcome-tips" id="welcomeTips"></div>
+      <label class="welcome-opt">
+        <input type="checkbox" id="welcomeNever" />
+        <span>No volver a mostrar al iniciar</span>
+      </label>
+    </div>
+    <div class="welcome-actions">
+      <button class="btn ghost" id="welcomeSettings">Abrir ajustes</button>
+      <button class="btn primary" id="welcomeOk">Empezar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Progreso de instalación -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- Capa de arrastrar y soltar -->
+<div class="dropzone" id="dropzone">
+  <div class="dropzone-inner">
+    <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
+    <strong>Suelta para empezar a instalar</strong>
+    <span>Admite uno o varios archivos .apk</span>
+  </div>
+</div>
+
+<!-- Menú contextual -->
+<div class="ctxmenu" id="ctxmenu"></div>
+
+<!-- Ajustes -->
+<div class="modal-mask" id="settingsMask">
+  <div class="modal">
+    <header class="modal-head">
+      <h2>Ajustes</h2>
+      <button class="icon-btn" id="btnCloseSettings">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <div class="group" id="runtimeGroup">
+        <div class="group-title">Entorno de ejecución</div>
+        <div class="field">
+          <label>Estado de ejecución</label>
+          <div class="row" style="align-items:center;">
+            <span class="inline-note" id="setupStateText">Comprobando…</span>
+            <span style="flex:1"></span>
+            <button class="btn primary sm" id="btnDeployAll">Completar todo</button>
+            <button class="btn ghost sm" id="btnSetupAdvanced">Avanzado: conectar a un entorno existente</button>
+          </div>
+          <span class="sub" id="setupNote">Totalmente automático: sin elegir imagen, sin activar aceleración, sin ajustar memoria</span>
+        </div>
+        <div class="field">
+          <div class="steps" id="setupSteps"></div>
+        </div>
+        <div id="envCheck" class="env-check" hidden></div>
+
+        <div class="setup-guide" id="setupGuide" hidden>
+          <h2>Instalar Android en el disco virtual</h2>
+          <p class="guide-sub">La ventana de la máquina virtual está abierta. Sigue estos 6 pasos una sola vez; después ApkStart arrancará directamente desde el disco y ya no necesitará la imagen.</p>
+          <ol class="guide-list">
+            <li><b>Menú de arranque</b>: usa <kbd>↓</kbd> para seleccionar <code>Installation - Install Android-x86 to harddisk</code> y pulsa Intro</li>
+            <li><b>Choose Partition</b>: elige <code>Create/Modify partitions</code>; cuando pregunte si usar GPT, elige <code>No</code></li>
+            <li><b>Particionado (cfdisk)</b>: <code>New</code> → <code>Primary</code> → pulsa Intro en la capacidad → <code>Bootable</code> → <code>Write</code> → escribe <code>yes</code> → <code>Quit</code></li>
+            <li><b>Formatear</b>: elige <code>vda1</code> → cuando pida formatear, elige <code>ext4</code> → <code>Yes</code></li>
+            <li><b>Arranque y sistema</b>: en <code>Install GRUB</code> elige <code>Yes</code>; en <code>Install /system as read-write</code> elige <code>Yes</code></li>
+            <li><b>Finalizar</b>: cuando el progreso llegue al 100 %, pulsa «Ya lo he instalado» abajo (ApkStart se reiniciará y tomará el control automáticamente)</li>
+          </ol>
+          <p class="guide-tip">Si más adelante avisa de que adb no está conectado: en la ventana de la máquina virtual pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> para entrar en el terminal y ejecuta
+            <code>setprop service.adb.tcp.port 5555</code>, <code>stop adbd</code>, <code>start adbd</code>;
+            después pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F7</kbd> para volver a la interfaz gráfica.</p>
+          <div class="guide-foot">
+            <button class="btn primary" id="btnMarkInstalled">Ya lo he instalado</button>
+            <button class="btn ghost" id="btnGuideClose">Más tarde</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Modo automático (predeterminado, no requiere configuración)</div>
+        <div class="field">
+          <label>Parámetros adaptados a este equipo</label>
+          <div class="inline-note" id="autoProfileText">Detectando…</div>
+          <span class="sub">La memoria, los núcleos, el motor de renderizado, los puertos y el método de aceleración se eligen automáticamente; si el arranque falla, se reintenta con una configuración más modesta sin que tengas que cambiar nada.</span>
+        </div>
+        <div class="field">
+          <label>Uso total de disco (entorno + datos de Android + caché)</label>
+          <div class="row">
+            <span class="inline-note" id="usageText">Calculando…</span>
+            <button class="btn ghost sm" id="btnCleanup">Limpiar archivos recuperables</button>
+            <button class="btn ghost sm" id="btnLeftovers" title="Busca y elimina carpetas de versiones anteriores, entradas de desinstalación inválidas y archivos temporales de actualización">Limpiar restos de versiones antiguas</button>
+            <button class="btn ghost sm" id="btnRepairNetwork" title="Úsalo cuando la máquina virtual Android no tenga red (las páginas con conexión se quedan en negro o cargando): reinicia los datos de Android para reparar la red. La lista de aplicaciones se conserva y al abrir una aplicación se reinstala automáticamente">Reparar red</button>
+            <button class="btn ghost sm danger" id="btnResetData" title="Borra los datos de usuario de Android (/data), las aplicaciones instaladas y la instantánea de inicio rápido, y deja el sistema como recién instalado">Restablecer datos de Android</button>
+          </div>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="chkCleanSnapshots" />
+            <span>Borrar también la instantánea de inicio rápido del AVD actual (primero se detiene el entorno; así se recuperan varios GB de instantánea)</span>
+          </label>
+          <span class="sub">La imagen del sistema se comparte en todo el equipo y los datos de las aplicaciones se guardan en una capa diferencial; las imágenes antiguas, instantáneas, registros y archivos de bloqueo se pueden recuperar. Los registros rotan automáticamente al superar el límite, así que no crecen sin control. «Restablecer datos de Android» elimina realmente varios GB de datos de usuario y conserva solo el sistema.</span>
+        </div>
+        <div class="runtime-actions">
+          <button class="btn ghost sm" id="btnDiagnostics">Exportar informe de diagnóstico</button>
+          <button class="btn ghost sm" id="btnRebuildShortcuts">Recrear accesos directos</button>
+          <span class="inline-note">El informe de diagnóstico sirve para resolver problemas; recrear los accesos restituye los del escritorio y del menú Inicio</span>
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Iniciar con Windows (activado por defecto)</label>
+            <span class="sub">Se queda en la bandeja del sistema al iniciar sesión en Windows; al hacer doble clic en el icono del escritorio la aplicación se abre al instante, sin iniciar nada manualmente.</span>
+          </div>
+          <input type="checkbox" id="setAutoStart" class="switch" />
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Ventana de la aplicación</div>
+        <div class="field">
+          <label>Modo de pantalla</label>
+          <select id="setDisplayMode">
+            <option value="window">Ventana vertical (redimensionable; recuerda el tamaño de cada aplicación)</option>
+            <option value="fullscreen">Pantalla completa (ocupa toda la pantalla, mantiene la proporción de móvil con bandas negras a los lados)</option>
+          </select>
+          <span class="sub">Pulsa <b>F11</b> en cualquier momento o haz clic derecho en la bandeja para cambiar; la pantalla completa solo agranda la ventana sin cambiar la proporción y cambiar de modo no reinicia la aplicación.</span>
+        </div>
+        <div class="field" id="portraitField">
+          <label>Tamaño de la pantalla vertical</label>
+          <select id="setPortrait">
+            <option value="720x1280">Pequeño · 720 × 1280</option>
+            <option value="900x1600">Medio · 900 × 1600</option>
+            <option value="1080x1920">Grande · 1080 × 1920</option>
+            <option value="1440x2560">Muy grande · 1440 × 2560</option>
+          </select>
+          <span class="sub">En modo ventana puedes arrastrar los bordes para redimensionar; aquí se ajusta el tamaño de renderizado interno de Android: cuanto más pequeño, más rendimiento se ahorra.</span>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Botones del ratón</div>
+        <div class="field">
+          <label>Clic izquierdo · aceptar / tocar</label>
+          <span class="sub">El emulador trata de forma nativa el clic izquierdo como un toque de dedo; mantenerlo pulsado y arrastrar equivale a deslizar, sin configuración adicional.</span>
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Clic derecho · atrás de Android</label>
+            <span class="sub">Por defecto el emulador trata también el clic derecho como un toque (es fácil pulsarlo sin querer). Si lo activas, el clic derecho solo hace «atrás» y ya no genera toques.</span>
+          </div>
+          <input type="checkbox" id="setMouseRightBack" class="switch" />
+        </div>
+        <div class="field">
+          <label>Rueda · deslizar</label>
+          <select id="setMouseWheelMode">
+            <option value="smooth">Suave (recomendado) · agrupa varios desplazamientos en un único deslizamiento fluido</option>
+            <option value="native">Nativo · lo gestiona el emulador paso a paso</option>
+            <option value="off">Desactivado · no intercepta la rueda</option>
+          </select>
+          <span class="sub">El modo suave agrupa los desplazamientos de un breve intervalo en un único gesto de deslizamiento, evitando tirones y sin lanzar un proceso adb por cada paso.</span>
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Botones laterales del ratón · atrás / adelante (desactivado por defecto)</label>
+            <span class="sub">El mapeo de los botones laterales necesita un gancho global del ratón. El gancho solo se instala mientras la ventana de una aplicación de ApkStart está en primer plano y se retira en cuanto pierde el foco o se cierra, por lo que no ralentiza el escritorio.</span>
+          </div>
+          <input type="checkbox" id="setMouseSideButtons" class="switch" />
+        </div>
+        <div class="field">
+          <span class="sub">Estas asignaciones solo funcionan con la ventana de la aplicación en primer plano; al volver al escritorio o cerrar la ventana, el ratón recupera por completo su comportamiento normal de Windows.</span>
+        </div>
+      </div>
+
+      <div class="group" id="perfGroup">
+        <div class="group-title">Rendimiento y uso de recursos</div>
+        <div class="field">
+          <label>Política de recursos</label>
+          <select id="setResourceMode">
+            <option value="save">Ahorro · 2 núcleos / cede prioridad al primer plano / 540p (equipos antiguos, dejar en segundo plano)</option>
+            <option value="balanced">Equilibrado · mitad de los núcleos físicos / cede prioridad al primer plano / 720p (recomendado)</option>
+            <option value="smooth">Fluido · sin límite de núcleos / misma prioridad que el primer plano (vídeo, juegos)</option>
+          </select>
+          <span class="sub">Decide cuánta CPU consume la máquina virtual Android y la calidad de imagen. Si Hongguo/Douyin van entrecortados, elige «Fluido»; si solo quieres dejar pequeñas aplicaciones en segundo plano, elige «Ahorro». Se aplica la próxima vez que abras una aplicación.</span>
+        </div>
+        <div class="field two">
+          <div>
+            <label>Calidad de imagen (resolución interna de Android)</label>
+            <select id="setRenderSize">
+              <option value="auto">Automática (según el estado de la aceleración)</option>
+              <option value="540x960">Fluida · 540 × 960</option>
+              <option value="720x1280">Equilibrada · 720 × 1280</option>
+              <option value="1080x1920">Alta definición · 1080 × 1920</option>
+            </select>
+          </div>
+          <div>
+            <label>Partición de datos de Android (aquí se instalan aplicaciones y juegos)</label>
+            <select id="setDataGB">
+              <option value="0">Automático</option>
+              <option value="4">4 GB</option>
+              <option value="6">6 GB</option>
+              <option value="8">8 GB</option>
+              <option value="12">12 GB</option>
+              <option value="16">16 GB</option>
+              <option value="24">24 GB</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <div class="row">
+            <button class="btn ghost sm" id="btnGrowData">Ampliar ahora</button>
+            <span class="sub" style="flex:1;margin:0">La ampliación se hace en el sitio: las aplicaciones instaladas y las partidas guardadas se conservan; solo tardará unos diez segundos más la próxima vez que abras una aplicación.</span>
+          </div>
+        </div>
+        <div class="field">
+          <span class="sub" id="dataNote">Leyendo la partición de datos…</span>
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Aceleración de red (recomendado)</label>
+            <span class="sub">Asigna a Android DNS públicos de China (Alibaba / Tencent). Por defecto Android usa el DNS del equipo anfitrión; si este tiene una VPN o está en una red de empresa, la resolución puede tardar cientos de milisegundos y las aplicaciones de vídeo tardan en mostrar la primera pantalla. Desactívalo si fallan los dominios de la red interna.</span>
+          </div>
+          <input type="checkbox" id="setFastDns" class="switch" />
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Sonido de Android</label>
+            <span class="sub">Permite que suenen los avisos y el audio de vídeos de las aplicaciones. Desactívalo solo si no necesitas sonido en absoluto y quieres ahorrar un poco más de CPU.</span>
+          </div>
+          <input type="checkbox" id="setAudio" class="switch" />
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Conservar la instantánea de inicio rápido (recomendado)</label>
+            <span class="sub">La segunda vez que abras una aplicación tardará solo unos segundos; a cambio ocupa en disco unos 2–3 GB adicionales de <code>ram.bin</code>. Si vas justo de disco puedes desactivarlo: solo afecta a la velocidad de inicio, no a las aplicaciones ni a las partidas guardadas.</span>
+          </div>
+          <input type="checkbox" id="setKeepSnapshot" class="switch" />
+        </div>
+        <details class="mini-details">
+          <summary>Detalles del contenedor (avanzado)</summary>
+          <div class="field switch-field">
+            <div>
+              <label>Contenedor ligero</label>
+              <span class="sub">Reduce la cuota de vCPU y baja la prioridad del proceso, cediendo la CPU al escritorio de Windows. La «Política de recursos» de arriba ya configura esto automáticamente.</span>
+            </div>
+            <input type="checkbox" id="setLiteMode" class="switch" />
+          </div>
+          <div class="field">
+            <label>Prioridad de la máquina virtual</label>
+            <select id="setPriorityMode">
+              <option value="balanced">Equilibrada (recomendado) · el entorno cede prioridad a la ventana en primer plano</option>
+              <option value="performance">Prioridad al rendimiento · el entorno tiene la misma prioridad que el primer plano</option>
+              <option value="game">Juegos / baja latencia · el entorno tiene prioridad alta; adecuado para FPS y juegos de ritmo</option>
+            </select>
+            <span class="sub">El modo juego mantiene la máquina virtual Android con alta prioridad de CPU y reduce el sondeo del lado anfitrión, con la mínima latencia de entrada y de imagen; a cambio, el resto de programas del equipo irán más lentos. Cuando no hay ventanas de aplicación, el contenedor baja su prioridad y queda en espera automáticamente.</span>
+          </div>
+        </details>
+        <div class="field switch-field">
+          <div>
+            <label>Recorte profundo de procesos de fondo del sistema</label>
+            <span class="sub">Desactiva además paquetes en segundo plano como Play Store, el asistente de configuración y el servicio de impresión, dejando solo lo necesario para abrir aplicaciones. Si alguna aplicación avisa de que falta Google Play Services, al desactivar este interruptor se restablecen automáticamente.</span>
+          </div>
+          <input type="checkbox" id="setDeepTrim" class="switch" />
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Precalentamiento al iniciar (recomendado)</label>
+            <span class="sub">Tras iniciar ApkStart, el entorno Android se arranca en segundo plano (la ventana permanece oculta todo el tiempo; no verás el emulador). Después, abrir cualquier aplicación solo requiere un «abrir»: en las pruebas pasó de más de 20 segundos a casi nada. A cambio, en reposo ocupa unos 1 GB de memoria; si lo desactivas, la primera apertura de una aplicación requiere un arranque en frío.</span>
+          </div>
+          <input type="checkbox" id="setPrewarm" class="switch" />
+        </div>
+        <div class="field">
+          <span class="sub">El entorno Android se inicia una sola vez y permanece residente; después, abrir una aplicación ya no reinicia todo el sistema: solo arranca esa aplicación y detiene los procesos de las demás. Al cerrar la última ventana se limpia el segundo plano y el contenedor queda en espera, de modo que la próxima apertura sigue siendo instantánea.</span>
+        </div>
+      </div>
+
+      <div class="group" id="downloadGroup">
+        <div class="group-title">Fuentes de descarga y actualización</div>
+        <div class="field">
+          <label>Fuente de actualizaciones y descargas</label>
+          <select id="setSourcePref">
+            <option value="auto">Elegir automáticamente la fuente más rápida (recomendado)</option>
+            <option value="gitee">Solo Gitee (normalmente la más rápida en China)</option>
+            <option value="github">Solo GitHub</option>
+          </select>
+          <span class="sub">El modo «Automático» consulta a la vez la última versión en GitHub y en Gitee, descarga 256 KB de cada dirección para medir la velocidad y luego descarga desde la más rápida; si una de las fuentes no responde, la actualización no se ve afectada.</span>
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Probar automáticamente espejos públicos de aceleración</label>
+            <span class="sub">Cuando la conexión directa a GitHub es demasiado lenta, mide además la velocidad de los servicios públicos de reenvío ghfast.top y gh-proxy.com (solo reenvían archivos de publicación públicos; no interviene ninguna cuenta). Si lo desactivas, solo se usa la conexión directa y el prefijo que hayas indicado.</span>
+          </div>
+          <input type="checkbox" id="setAutoMirror" class="switch" />
+        </div>
+        <div class="field">
+          <label>Prefijo del espejo de descarga (opcional, acelera GitHub)</label>
+          <input id="setMirrorPrefix" type="text" placeholder="Por ejemplo https://ghfast.top/" />
+          <span class="sub">Si lo rellenas, solo se usará tu prefijo y no se probarán los dos espejos públicos anteriores; si lo dejas vacío, decide la lógica «Automático». El descargador lo antepone a la dirección real.</span>
+        </div>
+        <div class="field">
+          <label>Número de hilos de descarga (1–16, por defecto 8)</label>
+          <input id="setConnections" type="number" min="1" max="16" step="1" />
+          <span class="sub">Los archivos grandes se descargan por bloques en paralelo. Con 8 hilos por defecto se satura la mayoría de conexiones domésticas; si tu red es estable, puedes probar con 16.</span>
+        </div>
+        <details class="mini-details">
+          <summary>Fuente de actualizaciones de Gitee (opcional)</summary>
+          <div class="field">
+            <label>Token de solo lectura de Gitee (normalmente no hace falta)</label>
+            <input id="setGiteeToken" type="password" placeholder="Déjalo vacío: los repositorios públicos se pueden leer de forma anónima" />
+            <span class="sub">El repositorio de este proyecto es público y la lista de versiones de Gitee se puede leer de forma anónima, así que puedes usar la fuente Gitee aunque lo dejes vacío.
+              Solo hace falta si «Gitee limita las peticiones (devuelve 403/429)» o si quieres leer una rama privada:
+              gitee.com → Configuración → Tokens personales; marca solo «projects». Solo se usa para leer la lista de versiones
+              y no sube nada.</span>
+          </div>
+        </details>
+      </div>
+
+      <details class="advanced-group">
+        <summary>Parámetros avanzados (normalmente no hace falta tocarlos)</summary>
+      <div class="group">
+        <div class="group-title">Entorno de ejecución</div>
+        <div class="field">
+          <label>Modo del motor</label>
+          <select id="setEngineMode">
+            <option value="builtin">Entorno propio (recomendado, QEMU + Android-x86, sin dependencias de terceros)</option>
+            <option value="attach">Conectar a un entorno existente (avanzado: reutiliza el puerto adb de WSA u otros emuladores)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Ruta de adb</label>
+          <input id="setAdbPath" type="text" placeholder="Si lo dejas vacío, se busca automáticamente en PATH / Android SDK" />
+        </div>
+        <div class="field">
+          <label>Dirección del dispositivo</label>
+          <div class="row">
+            <input id="setDevice" type="text" placeholder="127.0.0.1:58526" />
+            <button class="btn ghost sm" id="btnProbe">Detectar</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Imagen del sistema (ISO)</label>
+          <input id="setSystemImage" type="text" placeholder="Ruta del ISO o IMG de Android-x86 / Bliss OS; si lo dejas vacío se usa la ubicación predeterminada" />
+        </div>
+        <div class="field two">
+          <div>
+            <label>Memoria (MB, 0 = automática)</label>
+            <input id="setMemory" type="number" min="0" step="512" />
+          </div>
+          <div>
+            <label>Núcleos de CPU (0 = automático)</label>
+            <input id="setCores" type="number" min="0" max="16" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Liberar por inactividad (minutos, 0 = no liberar)</label>
+          <input id="setIdle" type="number" min="0" step="1" />
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Imagen de compatibilidad universal (gestión automática)</label>
+            <span class="sub">Ahora solo hay una imagen universal de Android 14, que ejecuta aplicaciones x86 y ARM; se descarga automáticamente la primera vez que aparece una aplicación ARM, sin necesidad de cambiar nada manualmente. Este interruptor solo se conserva por compatibilidad con configuraciones antiguas.</span>
+          </div>
+          <input type="checkbox" id="setCompat" class="switch" />
+        </div>
+        <div class="field" id="compatInstallField" hidden>
+          <label>Imagen de compatibilidad</label>
+          <div class="row">
+            <span class="inline-note" id="compatImgStatus">No descargada</span>
+            <button class="btn ghost sm" id="btnInstallPlay">Descargar imagen de compatibilidad</button>
+          </div>
+        </div>
+        <div class="runtime-actions">
+          <button class="btn ghost sm" id="btnRuntimeStart">Iniciar entorno</button>
+          <button class="btn ghost sm" id="btnRuntimeStop">Detener la máquina virtual integrada</button>
+          <span class="inline-note" id="probeResult"></span>
+        </div>
+      </div>
+      </details>
+
+      <div class="group">
+        <div class="group-title">Ajustes del sistema Android (sin entrar en el escritorio de Android)</div>
+        <div class="field">
+          <label>Estado de ejecución</label>
+          <div class="row">
+            <span class="inline-note" id="androidStatus">Entorno no iniciado</span>
+            <button class="btn ghost sm" id="btnAndroidRefresh">Actualizar</button>
+            <button class="btn ghost sm" id="btnAndroidTune">Optimización de fluidez en un clic</button>
+          </div>
+          <span class="sub">Desactiva las animaciones del sistema, elimina el límite de procesos en segundo plano y añade la aplicación actual a la lista blanca de batería; se nota sobre todo en equipos de pocos recursos.</span>
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Wi-Fi</label>
+            <span class="sub">La red inalámbrica interna de la máquina virtual Android; desactivarla ahorra un poco de CPU.</span>
+          </div>
+          <input type="checkbox" id="setAndroidWifi" class="switch" />
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Modo avión</label>
+            <span class="sub">Corta por completo la conexión (incluidos los datos móviles); actívalo cuando necesites tranquilidad.</span>
+          </div>
+          <input type="checkbox" id="setAndroidAirplane" class="switch" />
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Animaciones del sistema</label>
+            <span class="sub">Al desactivarlas, los cambios de pantalla son claramente más rápidos y la funcionalidad no se ve afectada.</span>
+          </div>
+          <input type="checkbox" id="setAndroidAnim" class="switch" />
+        </div>
+        <div class="field">
+          <label>Volumen multimedia</label>
+          <div class="row">
+            <input type="range" id="setAndroidVolume" min="0" max="100" step="1" style="flex:1" />
+            <span class="inline-note" id="androidVolumeText">—</span>
+          </div>
+        </div>
+        <div class="field two">
+          <div>
+            <label>Tamaño de fuente</label>
+            <select id="setAndroidFont">
+              <option value="0.85">Pequeño</option>
+              <option value="1.00">Estándar</option>
+              <option value="1.15">Grande</option>
+              <option value="1.30">Muy grande</option>
+            </select>
+          </div>
+          <div>
+            <label>Tamaño de pantalla</label>
+            <select id="setAndroidDensity">
+              <option value="240">Compacto (ahorra rendimiento)</option>
+              <option value="320">Estándar</option>
+              <option value="420">Holgado</option>
+              <option value="480">Muy grande</option>
+            </select>
+          </div>
+        </div>
+        <div class="runtime-actions">
+          <button class="btn ghost sm" id="btnAndroidSettings">Ajustes nativos de Android</button>
+          <button class="btn ghost sm" id="btnAndroidDisplay">Ajustes de pantalla</button>
+          <button class="btn ghost sm" id="btnAndroidSound">Ajustes de sonido</button>
+          <button class="btn ghost sm" id="btnAndroidLocale">Ajustes de idioma</button>
+          <button class="btn ghost sm" id="btnAndroidApps">Gestión de aplicaciones</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Escritorio y aplicaciones</div>
+        <div class="field switch-field">
+          <div>
+            <label>Crear acceso directo en el escritorio tras instalar</label>
+            <span class="sub">El acceso directo usa el icono real de la aplicación; haz doble clic para abrirla directamente</span>
+          </div>
+          <input type="checkbox" id="setAutoShortcut" class="switch" />
+        </div>
+        <div class="field switch-field">
+          <div>
+            <label>Añadir también al menú Inicio</label>
+            <span class="sub">La búsqueda de Windows encuentra el nombre de la aplicación y la barra de tareas las agrupa por aplicación</span>
+          </div>
+          <input type="checkbox" id="setStartMenuShortcut" class="switch" />
+        </div>
+        <div class="field">
+          <label>Carpeta de accesos directos</label>
+          <input id="setShortcutDir" type="text" placeholder="Vacío = escritorio" />
+        </div>
+        <div class="runtime-actions">
+          <button class="btn ghost sm" id="btnRebuildShortcuts">Recrear accesos directos</button>
+          <span class="inline-note">Si los iconos del escritorio se borraron por error o los bloqueó un antivirus, pulsa aquí para restituirlos todos según la configuración actual.</span>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Intercambio de archivos</div>
+        <div class="field">
+          <label>Carpeta compartida de este equipo</label>
+          <div class="row">
+            <input id="setSharedDir" type="text" />
+            <button class="btn ghost sm" id="btnBrowseShared">Examinar</button>
+            <button class="btn ghost sm" id="btnOpenShared">Abrir</button>
+            <button class="btn ghost sm" id="btnSyncShared">Sincronizar ahora</button>
+            <button class="btn primary sm" id="btnSaveShared">Guardar y migrar</button>
+          </div>
+          <span class="sub">Tras el cambio, los archivos que hubiera en la carpeta anterior se moverán automáticamente a la nueva; el intercambio de archivos en curso no se ve afectado.</span>
+        </div>
+        <div class="field">
+          <label>Carpeta equivalente dentro de Android</label>
+          <input id="setDeviceSharedDir" type="text" placeholder="/sdcard/ApkStartShared" />
+        </div>
+        <p class="note">Las carpetas de ambos lados se sincronizan continuamente en los dos sentidos; los archivos que guardes en esa carpeta desde una aplicación Android aparecerán en la carpeta compartida de este equipo.</p>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Integración con el sistema</div>
+        <div class="field switch-field">
+          <div>
+            <label>Asociar archivos .apk</label>
+            <span class="sub">Haz doble clic en un APK para instalarlo en ApkStart (solo se escribe para el usuario actual; no requiere administrador)</span>
+          </div>
+          <button class="btn ghost sm" id="btnAssoc">Comprobando…</button>
+        </div>
+        <div class="field">
+          <label>Carpeta de datos del entorno (imagen del sistema · aplicaciones instaladas · instantáneas)</label>
+          <div class="row">
+            <input id="setRuntimeDir" type="text" readonly placeholder="Por defecto: carpeta de datos de usuario en la unidad C" />
+            <button class="btn ghost sm" id="btnBrowseRuntimeDir">Examinar</button>
+            <button class="btn ghost sm" id="btnOpenData">Abrir</button>
+          </div>
+          <span class="sub">Esta es la que más espacio ocupa (varios GB). Moverla a una unidad que no sea la del sistema alivia mucho la presión sobre la unidad C; tras cambiarla hay que reiniciar el programa y los datos existentes no se mueven automáticamente (cópialos a mano y borra después la carpeta antigua).</span>
+        </div>
+        <div class="field">
+          <label>Carpeta de datos de Android (aplicaciones, juegos e instantánea de inicio rápido)</label>
+          <div class="row">
+            <input id="setAvdDir" type="text" readonly placeholder="Por defecto: la carpeta avd dentro de la carpeta del entorno" />
+            <button class="btn ghost sm" id="btnBrowseAvdDir">Examinar</button>
+            <button class="btn ghost sm" id="btnOpenAvdDir">Abrir</button>
+          </div>
+          <span class="sub">Esta es la parte que de verdad consume disco: la partición de datos (6 GB por defecto, se puede ampliar arriba) + la instantánea de inicio rápido (unos 2–3 GB).
+            Si vas justo de disco, apúntala a otra unidad (por ejemplo D:); se aplica al reiniciar el programa. Puedes mover entera a la nueva ubicación la carpeta <code>apkstart.avd</code> de la carpeta antigua y luego borrar la anterior.</span>
+        </div>
+        <div class="field">
+          <label>Desinstalar ApkStart</label>
+          <div class="row">
+            <button class="btn ghost sm" id="btnUninstall">Desinstalar en un clic</button>
+            <span class="inline-note">Al desinstalar se elimina la asociación .apk y se quita el programa; en la versión portátil, borra la carpeta manualmente siguiendo las indicaciones.</span>
+          </div>
+        </div>
+      </div>
+      <div class="group" id="updateGroup">
+        <div class="group-title">Actualización del programa</div>
+        <div class="field">
+          <label>Versión actual <span class="inline-note" id="updateCurrent">—</span></label>
+          <div class="row">
+            <span class="inline-note" id="updateState">Aún no comprobado</span>
+            <span style="flex:1"></span>
+            <button class="btn ghost sm" id="btnCheckUpdate">Buscar actualizaciones</button>
+            <button class="btn primary sm" id="btnDoUpdate" style="display:none" hidden>Actualizar ahora</button>
+          </div>
+          <div class="update-bar" id="updateBar" hidden><i id="updateBarFill"></i></div>
+          <span class="sub" id="updateNote">
+            Obtiene la última versión de GitHub (RoutineMiku/apkstart); la versión ligera descarga el paquete portátil y reemplaza automáticamente los archivos del programa;
+            el entorno, las aplicaciones instaladas y las instantáneas no se ven afectados.
+          </span>
+        </div>
+      </div>
+
+      <div class="group" id="aboutGroup">
+        <div class="group-title">Acerca de</div>
+        <div class="about-box">
+          <div class="about-brand">
+            <img class="about-logo" src="assets/logo.png" alt="ApkStart Logo" draggable="false" />
+          </div>
+          <div class="about-qrs">
+            <div class="about-qr">
+              <img src="assets/wechat-qr.jpg" alt="Código QR de la cuenta oficial de WeChat" width="112" height="112" />
+              <span class="about-qr-tip">Escanea para seguir la cuenta oficial</span>
+            </div>
+            <div class="about-qr">
+              <img src="assets/douyin-qr.jpg" alt="Código QR de Douyin" width="112" height="112" />
+              <span class="about-qr-tip">Douyin · 日常MIKU</span>
+            </div>
+          </div>
+          <div class="about-info">
+            <div class="about-name">ApkStart <span class="about-ver" id="aboutVer"></span></div>
+            <p class="note">Lanzador de aplicaciones Android para Windows con instalación a doble clic: instalación de APK, accesos directos de escritorio, ejecución en ventana independiente e intercambio de archivos en ambos sentidos.</p>
+            <div class="about-links">
+              <a href="https://github.com/RoutineMiku/apkstart" target="_blank" rel="noopener">GitHub · RoutineMiku/apkstart</a>
+              <a href="https://v.douyin.com/9TIIxVCANig/" target="_blank" rel="noopener">Douyin · @日常MIKU (contactar con el autor)</a>
+              <span class="powered">Powered by <b>RoutineMiku</b></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="modal-foot">
+      <span class="inline-note">Los cambios en los ajustes se aplican al instante</span>
+      <button class="btn primary" id="btnDoneSettings">Finalizar</button>
+    </footer>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
